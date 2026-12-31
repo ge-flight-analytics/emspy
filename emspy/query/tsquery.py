@@ -331,27 +331,34 @@ class TSeriesQuery(Query):
         #     self.timepoint(timepoint)
         # else:
         #     self.range(start, end)
+        # The settings of this run go into a copy of the queryset. Written into the queryset
+        # itself, they would be sent again by every later run on the same object.
+        queryset = dict(self.__queryset)
+
         if timepoint is not None:
-            self.timepoint(timepoint)
+            queryset['offsets'] = timepoint.tolist() if type(timepoint) == np.ndarray else timepoint
 
         # Allow the user to specify discretesAsStrings = 'false' per the EMS API documentation,
         # discretesAsStrings is true by default.
         # So it will only get set to false if that option is specified.
         # This will allow users to return discretes in time series parameters as int values.
         if not discretes_as_strings:
-            self.__queryset['discretesAsStrings'] = 'false'
-        elif timestep is not None:
+            queryset['discretesAsStrings'] = 'false'
+
+        if timestep is not None:
             start = 0.0 if start is None else start
             if end is None:
                 raise ValueError("End timepoint should be given along with timestep input.")
-            self.timepoint(np.arange(start, end+1e-10, timestep))
-        else:
-            self.range(start, end)
+            queryset['offsets'] = np.arange(start, end+1e-10, timestep).tolist()
+        elif discretes_as_strings or start is not None or end is not None:
+            # With discretes_as_strings=False and neither given, the range set with range() stays.
+            queryset['start'] = start
+            queryset['end'] = end
 
         _, content = self._conn.request(
             uri_keys=("analytic", "query"),
             uri_args=(self._ems_id, flight),
-            jsondata=self.__queryset
+            jsondata=queryset
         )
 
         if 'message' in content:
