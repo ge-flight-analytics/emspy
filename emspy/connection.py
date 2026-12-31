@@ -228,6 +228,8 @@ class Connection(object):
         request = urllib.request.Request(uri, data=data, headers=headers)
         try:
             response = self.__send_request(request)
+            # The API answered, so the next lost connection gets its full number of trials.
+            self.__ntrials = 0
             status_code = response.getcode()
             if status_code != 200:
                 print("HTTP status code: %d" % status_code)
