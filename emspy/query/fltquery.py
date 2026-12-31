@@ -30,6 +30,18 @@ def _extract_field_entity_type(field_id):
     return m.group(0) if m else None
 
 
+class IncompleteQueryError(RuntimeError):
+    """
+    Raised by FltQuery.async_run() (and so by FltQuery.run() when it uses the async query
+    call) when a batch of rows cannot be fetched or read. The rows received before the
+    failure are in the `partial` attribute as a Pandas DataFrame, or None if no batch was
+    received. The query did not finish, so they must not be taken for the whole answer.
+    """
+    def __init__(self, message, partial=None):
+        super(IncompleteQueryError, self).__init__(message)
+        self.partial = partial
+
+
 class FltQuery(Query):
     """
     Flight query class
@@ -716,6 +728,12 @@ class FltQuery(Query):
         -------
         pd.DataFrame
             Returned data for query in Pandas' DataFrame format
+
+        Raises
+        ------
+        IncompleteQueryError
+            If a batch of rows cannot be fetched or read. The rows received before the
+            failure are in the error's `partial` attribute.
         """
         print('Sending and opening an async-query to EMS ...', end=' ')
         resp_h, content = self._conn.request(
@@ -747,12 +765,15 @@ class FltQuery(Query):
                     )
                 content['header'] = query_header
                 dff = self.__to_dataframe(content)
-            except:
-                print("Something's wrong. Returning what has been sent so far.")
-                # from pprint import pprint
-                # pprint(resp_h)
-                # pprint(content)
-                return df
+            except Exception as e:
+                n_received = 0 if df is None else df.shape[0]
+                # Only the type of the caught error goes in the message. The error itself is
+                # chained as __cause__; formatting it here could raise and lose `partial`.
+                raise IncompleteQueryError(
+                    "Async call %d failed with %s after %d rows were received. The result is "
+                    "incomplete; the rows received so far are in the `partial` attribute of "
+                    "this error." % (ctr + 1, type(e).__name__, n_received),
+                    partial=df) from e
 
             if ctr == 0:
                 df = dff
@@ -782,6 +803,12 @@ class FltQuery(Query):
         -------
         pd.DataFrame
             Returned data for query in Pandas' DataFrame format
+
+        Raises
+        ------
+        IncompleteQueryError
+            If the async query call is used and a request for a batch of rows fails
+            (see async_run).
         """
         Nout = None
         if 'top' in self.__queryset:

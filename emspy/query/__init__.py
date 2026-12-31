@@ -6,7 +6,7 @@ from emspy.query.flightphase import FlightPhase
 from emspy.query.localdata import LocalData
 from emspy.query.flight import Flight
 from emspy.query.analytic import Analytic
-from emspy.query.fltquery import FltQuery
+from emspy.query.fltquery import FltQuery, IncompleteQueryError
 from emspy.query.tsquery import TSeriesQuery
 from emspy.query.profile import Profile
 from emspy.query.dbmodify import InsertQuery
